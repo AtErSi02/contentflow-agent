@@ -1,26 +1,42 @@
 import streamlit as st
 from dotenv import load_dotenv
 from datetime import datetime
-
-from agent.workflow import workflow
-from agent.schema import ContentResult
 import os
 
-# 优先使用 Streamlit Cloud 的 secrets，否则使用本地 .env
-try:
-    # 尝试从 secrets 读取 API keys
-    if "OPENAI_API_KEY" in st.secrets:
-        os.environ["OPENROUTER_API_KEY"] = st.secrets["OPENROUTER_API_KEY"]
-    # 如果有其他 API keys，也在这里添加
-    if "YOUR_OTHER_API_KEY" in st.secrets:
-        os.environ["YOUR_OTHER_API_KEY"] = st.secrets["YOUR_OTHER_API_KEY"]
-except:
-    # 本地开发环境，使用 .env
-    load_dotenv()
+# =========================
+# 安全的 API Key 配置（必须在所有其他导入之前）
+# =========================
+def setup_api_keys():
+    """将 Streamlit Secrets 注入到环境变量"""
+    try:
+        # Streamlit Cloud 环境
+        if hasattr(st, 'secrets') and st.secrets:
+            # 将所有 secrets 注入到环境变量
+            for key, value in st.secrets.items():
+                os.environ[key] = value
+                print(f"✅ Loaded secret: {key}")
+            
+            # 验证必要的 API key
+            if "OPENROUTER_API_KEY" not in os.environ:
+                print("⚠️ Warning: OPENROUTER_API_KEY not found in secrets")
+            else:
+                print("✅ OPENROUTER_API_KEY loaded successfully")
+        else:
+            # 本地开发环境，使用 .env
+            load_dotenv()
+            print("✅ Using local .env file")
+    except Exception as e:
+        print(f"⚠️ Error loading secrets: {e}")
+        # 降级到 .env
+        load_dotenv()
 
-from agent.tools import (
-    rewrite_full_package_tool
-)
+# 执行配置（必须在导入其他模块之前）
+setup_api_keys()
+
+# 现在才导入其他模块
+from agent.workflow import workflow
+from agent.schema import ContentResult
+from agent.tools import rewrite_full_package_tool
 
 # 页面配置
 st.set_page_config(
@@ -52,6 +68,16 @@ if "rewrite_bz" not in st.session_state:
 # Header
 st.title("🚀 ContentFlow Agent")
 st.caption("AI 内容运营 Workflow Skill")
+
+# Debug 信息（可选，部署后可删除）
+with st.sidebar:
+    with st.expander("🔧 System Status"):
+        if os.getenv("OPENROUTER_API_KEY"):
+            key_preview = os.getenv("OPENROUTER_API_KEY")[:15] + "..."
+            st.success(f"✅ API Key configured: {key_preview}")
+        else:
+            st.error("❌ OPENROUTER_API_KEY not found!")
+            st.info("Please add OPENROUTER_API_KEY in Streamlit Cloud Secrets")
 
 # Layout
 history_col, input_col = st.columns([1, 2])
@@ -258,4 +284,4 @@ if st.session_state.current_result:
                 st.rerun()
 
 else:
-    st.info("💡 请在左侧配置信息并点击「生成运营内容」按钮")
+    st.info("💡 请在上方配置信息并点击「生成运营内容」按钮")
